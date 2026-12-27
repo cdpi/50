@@ -1,0 +1,1168 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Jeu de nombres sur grille</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#dfe7f2;
+    --bg-grad:#cdd9ec;
+    --panel:#f4f7fc;
+    --panel-2:#e8eef8;
+    --ink:#16233c;
+    --ink-soft:#4a5a76;
+    --line:#b9c6dc;
+    --board:#22345a;
+    --board-edge:#16233c;
+    --cell:#2c4069;
+    --cell-alt:#314873;
+    --cell-line:rgba(255,255,255,.08);
+    --tile-bg-l:90%;
+    --tile-ink-l:30%;
+    --human:#0d9488;
+    --human-soft:#ccf2ec;
+    --ai:#e0524d;
+    --ai-soft:#fbe0de;
+    --gold:#d99a16;
+    --valid:#22c55e;
+    --valid-bg:rgba(34,197,94,.28);
+    --shadow:0 10px 28px rgba(22,35,60,.18);
+    --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1526;
+      --bg-grad:#0a101f;
+      --panel:#16223c;
+      --panel-2:#1b2a49;
+      --ink:#e8eefb;
+      --ink-soft:#9db0d0;
+      --line:#2c3d63;
+      --board:#101c36;
+      --board-edge:#060b18;
+      --cell:#1a2a4d;
+      --cell-alt:#1f3159;
+      --tile-bg-l:30%;
+      --tile-ink-l:86%;
+      --human:#2dd4bf;
+      --human-soft:#0f3a38;
+      --ai:#fb8a84;
+      --ai-soft:#472322;
+      --gold:#f2b63c;
+      --valid:#4ade80;
+      --valid-bg:rgba(74,222,128,.24);
+      --shadow:0 10px 28px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    color:var(--ink);
+    background:linear-gradient(160deg,var(--bg),var(--bg-grad));
+    min-height:100vh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font:inherit;min-height:2.5rem;cursor:pointer;color:inherit}
+  button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  .app{max-width:1020px;margin:0 auto;padding:14px 14px 28px}
+
+  /* ---------- Scoreboard ---------- */
+  .scoreboard{
+    display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch;
+    margin-bottom:12px;
+  }
+  .player-card{
+    background:var(--panel);border:2px solid var(--line);border-radius:var(--radius);
+    padding:10px 14px;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow);
+    transition:border-color .25s, transform .25s;min-width:0;
+  }
+  .player-card > div{min-width:0}
+  .player-card.active-human{border-color:var(--human)}
+  .player-card.active-ai{border-color:var(--ai)}
+  .player-card .who{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:1.02rem;line-height:1.1}
+  .player-card .sub{font-size:.78rem;color:var(--ink-soft);margin-top:2px}
+  .player-card .score{
+    margin-left:auto;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;
+    font-size:2rem;line-height:1;font-variant-numeric:tabular-nums;
+  }
+  .player-card .score small{display:block;font-size:.62rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);text-align:right}
+  .dot{width:14px;height:14px;border-radius:50%;flex:none}
+  .dot.human{background:var(--human)}
+  .dot.ai{background:var(--ai)}
+  .mini-slots{display:flex;gap:4px;margin-top:6px}
+  .mini-slot{
+    width:26px;height:32px;border-radius:6px;border:1.5px dashed var(--line);
+    display:grid;place-items:center;font-size:.72rem;font-weight:700;color:var(--ink-soft);
+    background:var(--panel-2);
+  }
+  .mini-slot.back{
+    background:repeating-linear-gradient(45deg,var(--board) 0 5px,var(--cell-alt) 5px 10px);
+    border:1.5px solid var(--board-edge);color:#fff;font-size:.85rem;
+  }
+  .mini-slot.locked{background:var(--panel-2);border-style:solid;opacity:.55}
+  .pile-card{
+    background:var(--panel);border:2px solid var(--line);border-radius:var(--radius);
+    padding:10px 14px;text-align:center;box-shadow:var(--shadow);min-width:104px;
+    display:flex;flex-direction:column;justify-content:center;
+  }
+  .pile-card .pile-num{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:1.7rem;line-height:1;font-variant-numeric:tabular-nums}
+  .pile-card .pile-label{font-size:.72rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.07em;margin-top:3px}
+
+  /* ---------- Layout ---------- */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+  @media (max-width:860px){
+    .layout{grid-template-columns:minmax(0,1fr)}
+  }
+  .message{
+    background:var(--panel);border:2px solid var(--line);border-radius:var(--radius);
+    padding:11px 16px;font-size:1rem;font-weight:600;box-shadow:var(--shadow);
+    display:flex;align-items:center;gap:10px;min-height:52px;margin-bottom:12px;
+  }
+  .message .turn-dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--gold)}
+  .message .turn-dot.human{background:var(--human)}
+  .message .turn-dot.ai{background:var(--ai)}
+  .message small{font-weight:500;color:var(--ink-soft)}
+
+  /* ---------- Board ---------- */
+  .board-frame{
+    background:var(--board);border:3px solid var(--board-edge);border-radius:20px;
+    padding:10px;box-shadow:var(--shadow);
+  }
+  .board{
+    display:grid;grid-template-columns:repeat(9,1fr);gap:5px;
+  }
+  .cell{
+    position:relative;aspect-ratio:1;border:none;border-radius:18%;
+    background:var(--cell);padding:0;min-height:0;
+    display:grid;place-items:center;
+    font-family:"Bricolage Grotesque",sans-serif;font-weight:800;
+    font-size:clamp(1rem,4.6vw,1.55rem);font-variant-numeric:tabular-nums;
+    transition:background .15s, transform .15s;
+  }
+  .cell.alt{background:var(--cell-alt)}
+  .cell.empty{cursor:default}
+  .cell.valid{
+    background:var(--valid-bg);cursor:pointer;
+    box-shadow:inset 0 0 0 2.5px var(--valid);
+  }
+  .cell.valid:hover{transform:scale(1.07)}
+  .cell.valid .pts{
+    font-family:"Public Sans",sans-serif;font-size:.72rem;font-weight:800;color:var(--valid);
+    background:rgba(0,0,0,.35);border-radius:999px;padding:2px 7px;pointer-events:none;
+  }
+  .cell.hint{box-shadow:inset 0 0 0 3.5px var(--gold);animation:hintPulse .7s ease-in-out 3}
+  @keyframes hintPulse{50%{transform:scale(1.12)}}
+  .cell.tile{
+    background:hsl(var(--h) 78% var(--tile-bg-l));
+    color:hsl(var(--h) 72% var(--tile-ink-l));
+    box-shadow:inset 0 -3px 0 rgba(0,0,0,.18), 0 2px 5px rgba(0,0,0,.25);
+    cursor:default;
+  }
+  .cell.tile.center{
+    background:hsl(42 92% var(--tile-bg-l));
+    color:hsl(38 85% var(--tile-ink-l));
+    box-shadow:inset 0 0 0 3px var(--gold), inset 0 -3px 0 rgba(0,0,0,.18);
+  }
+  .cell .pip{
+    position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;
+    box-shadow:0 0 0 1.5px rgba(255,255,255,.65);
+  }
+  .pip{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+  .pip.human{background:var(--human)}
+  .pip.ai{background:var(--ai)}
+  .pip.center{background:var(--gold);border-radius:2px;transform:rotate(45deg)}
+  .cell.last{box-shadow:inset 0 0 0 3px #fff, inset 0 -3px 0 rgba(0,0,0,.18), 0 0 0 2px var(--gold)}
+  .cell.pop{animation:pop .38s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes pop{0%{transform:scale(.4) rotate(-6deg)}100%{transform:scale(1) rotate(0)}}
+  .cell.shake{animation:shake .35s ease}
+  @keyframes shake{20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+  .float-pts{
+    position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
+    font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:1.3rem;color:#fff;
+    text-shadow:0 2px 6px rgba(0,0,0,.6);animation:floatUp 1s ease-out forwards;z-index:3;
+  }
+  @keyframes floatUp{0%{opacity:0;transform:translateY(8px) scale(.7)}25%{opacity:1}100%{opacity:0;transform:translateY(-26px) scale(1.15)}}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:.8rem;color:var(--ink-soft);padding:0 4px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend .pip{position:static;box-shadow:none}
+
+  /* ---------- Hand ---------- */
+  .hand-zone{
+    margin-top:14px;background:var(--panel);border:2px solid var(--line);
+    border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow);
+  }
+  .hand-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .hand-head h2{font-family:"Bricolage Grotesque",sans-serif;font-size:1.1rem;margin:0}
+  .hand-head .cap{font-size:.82rem;color:var(--ink-soft)}
+  .hand{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:520px}
+  .slot{
+    aspect-ratio:.82;border-radius:14px;position:relative;padding:0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    font-family:"Bricolage Grotesque",sans-serif;
+  }
+  .slot.empty-slot{
+    border:2.5px dashed var(--line);background:var(--panel-2);color:var(--ink-soft);
+    font-size:.8rem;font-weight:600;cursor:default;
+  }
+  .slot.locked-slot{
+    border:2.5px solid var(--line);background:repeating-linear-gradient(45deg,var(--panel-2) 0 8px,var(--panel) 8px 16px);
+    color:var(--ink-soft);cursor:default;opacity:.75;
+  }
+  .slot.locked-slot .lock{font-size:1.3rem;line-height:1}
+  .slot.locked-slot .lock-label{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-family:"Public Sans",sans-serif}
+  .slot.tile-slot{
+    border:3px solid transparent;
+    background:hsl(var(--h) 78% var(--tile-bg-l));
+    color:hsl(var(--h) 72% var(--tile-ink-l));
+    box-shadow:inset 0 -4px 0 rgba(0,0,0,.16),0 4px 10px rgba(0,0,0,.16);
+    transition:transform .15s,border-color .15s,filter .15s;
+  }
+  .slot.tile-slot .num{font-size:clamp(1.7rem,7vw,2.4rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  .slot.tile-slot .where{font-family:"Public Sans",sans-serif;font-size:.68rem;font-weight:700;opacity:.85}
+  .slot.tile-slot:hover{transform:translateY(-3px)}
+  .slot.tile-slot.selected{border-color:var(--human);transform:translateY(-6px) scale(1.04)}
+  .slot.tile-slot.unplayable{
+    filter:grayscale(.9);opacity:.5;cursor:not-allowed;
+  }
+  .slot.tile-slot.unplayable:hover{transform:none}
+  .slot.tile-slot .badge-lock{
+    position:absolute;top:6px;right:8px;font-size:.95rem;filter:none;
+  }
+  .slot.tile-slot.discardable{
+    filter:grayscale(.85);opacity:.75;cursor:pointer;
+    border-color:var(--ai);animation:discardPulse 1.1s ease-in-out infinite;
+  }
+  .slot.tile-slot.discardable.selected-discard{
+    opacity:1;filter:grayscale(.3);transform:translateY(-6px) scale(1.04);
+    box-shadow:0 0 0 3px var(--ai);
+  }
+  @keyframes discardPulse{50%{border-color:transparent}}
+  .slot.drawn{animation:drawIn .5s cubic-bezier(.2,1.4,.4,1) backwards}
+  @keyframes drawIn{0%{transform:translateY(-26px) rotateX(80deg) scale(.7);opacity:0}100%{transform:none;opacity:1}}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .btn{
+    border:2px solid var(--line);background:var(--panel-2);border-radius:12px;
+    padding:9px 18px;font-weight:700;font-size:.95rem;
+    transition:transform .12s,background .12s;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn.primary{background:var(--human);border-color:var(--human);color:#fff}
+  .btn.danger{background:var(--ai);border-color:var(--ai);color:#fff}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.pulse{animation:btnPulse 1.2s ease-in-out infinite}
+  @keyframes btnPulse{50%{box-shadow:0 0 0 6px var(--human-soft)}}
+
+  /* ---------- Aside ---------- */
+  .aside{display:flex;flex-direction:column;gap:12px}
+  .card{
+    background:var(--panel);border:2px solid var(--line);border-radius:var(--radius);
+    padding:14px 16px;box-shadow:var(--shadow);
+  }
+  .card h3{font-family:"Bricolage Grotesque",sans-serif;margin:0 0 10px;font-size:1.02rem}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .seg button{
+    border:2px solid var(--line);background:var(--panel-2);border-radius:10px;
+    font-weight:700;font-size:.88rem;padding:7px 4px;
+  }
+  .seg button[aria-pressed="true"]{background:var(--board);color:#fff;border-color:var(--board-edge)}
+  .control-row{display:flex;gap:8px;margin-top:10px}
+  .control-row .btn{flex:1;padding:8px 6px;font-size:.9rem}
+  .rules{font-size:.9rem;line-height:1.5;color:var(--ink)}
+  .rules ul{margin:0;padding-left:1.15em}
+  .rules li{margin:5px 0}
+  .rules summary{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:1.02rem;cursor:pointer;min-height:2rem;display:flex;align-items:center}
+  .order-diagram{
+    display:flex;align-items:center;gap:8px;justify-content:center;margin:12px 0 4px;
+    font-family:"Bricolage Grotesque",sans-serif;font-weight:800;
+  }
+  .order-diagram .box{
+    border:2px solid var(--line);background:var(--panel-2);border-radius:10px;
+    padding:6px 10px;font-size:.85rem;text-align:center;line-height:1.25;
+  }
+  .order-diagram .mid{border-color:var(--gold);background:hsl(42 92% var(--tile-bg-l));color:hsl(38 85% var(--tile-ink-l));font-size:1.15rem;padding:8px 14px}
+  .order-diagram .arrow{color:var(--ink-soft);font-size:1.1rem}
+  .log{list-style:none;margin:0;padding:0;font-size:.88rem;max-height:260px;overflow-y:auto}
+  .log li{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);align-items:baseline}
+  .log li:last-child{border-bottom:none}
+  .log .pip{position:static;flex:none;align-self:center;box-shadow:none}
+  .log .empty-log{color:var(--ink-soft);border:none}
+
+  /* ---------- Game over ---------- */
+  .overlay{
+    position:fixed;inset:0;background:rgba(8,14,28,.62);z-index:20;
+    display:none;place-items:center;padding:18px;
+  }
+  .overlay.show{display:grid}
+  .modal{
+    background:var(--panel);border-radius:22px;border:3px solid var(--gold);
+    max-width:440px;width:100%;padding:26px 24px;text-align:center;box-shadow:var(--shadow);
+    animation:pop .4s cubic-bezier(.2,1.5,.4,1);
+  }
+  .modal .trophy{font-size:3rem;line-height:1}
+  .modal h2{font-family:"Bricolage Grotesque",sans-serif;font-size:1.7rem;margin:10px 0 4px}
+  .modal .final-score{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:2.4rem;font-variant-numeric:tabular-nums;margin:8px 0}
+  .modal .final-score .h{color:var(--human)} .modal .final-score .a{color:var(--ai)}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0;text-align:left;font-size:.9rem}
+  .stats div{background:var(--panel-2);border-radius:10px;padding:9px 12px}
+  .stats b{display:block;font-family:"Bricolage Grotesque",sans-serif;font-size:1.15rem}
+  .modal .actions{justify-content:center}
+
+  @media (max-width:560px){
+    .app{padding:10px 10px 24px}
+    .scoreboard{gap:6px}
+    .player-card{padding:8px;gap:6px}
+    .player-card .dot{display:none}
+    .player-card .who{font-size:.82rem;white-space:nowrap}
+    .player-card .score{font-size:1.35rem}
+    .player-card .score small{font-size:.5rem;white-space:nowrap;letter-spacing:.04em}
+    .player-card .sub{display:none}
+    .pile-card{min-width:64px;padding:8px 6px}
+    .pile-card .pile-num{font-size:1.25rem}
+    .pile-card .pile-label{font-size:.6rem}
+    .mini-slots{gap:3px}
+    .mini-slot{width:16px;height:21px;font-size:.6rem;border-radius:4px}
+    .mini-slot.back{font-size:.65rem}
+    .board-frame{padding:7px;border-radius:16px}
+    .board{gap:3.5px}
+    .cell .pip{width:7px;height:7px;top:3px;right:3px}
+    .cell.valid .pts{font-size:.62rem;padding:1px 5px}
+    .hand{gap:8px}
+    .message{font-size:.94rem;padding:10px 13px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001s !important;animation-iteration-count:1 !important;transition-duration:.001s !important}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="scoreboard" aria-label="Scores">
+    <div class="player-card" id="card-human">
+      <span class="dot human" aria-hidden="true"></span>
+      <div>
+        <div class="who">Toi</div>
+        <div class="sub" id="human-sub">4 emplacements</div>
+        <div class="mini-slots" id="human-mini" aria-hidden="true"></div>
+      </div>
+      <div class="score"><span id="score-human">0</span><small>points</small></div>
+    </div>
+    <div class="pile-card">
+      <div class="pile-num" id="pile-num">98</div>
+      <div class="pile-label">tuiles<br>dans la pioche</div>
+    </div>
+    <div class="player-card" id="card-ai">
+      <span class="dot ai" aria-hidden="true"></span>
+      <div>
+        <div class="who">Ordinateur</div>
+        <div class="sub" id="ai-sub">4 emplacements</div>
+        <div class="mini-slots" id="ai-mini" aria-hidden="true"></div>
+      </div>
+      <div class="score"><span id="score-ai">0</span><small>points</small></div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <section aria-label="Partie">
+      <div class="message" aria-live="polite">
+        <span class="turn-dot human" id="turn-dot"></span>
+        <span id="message-text">À toi de piocher tes 4 tuiles pour commencer.</span>
+      </div>
+
+      <div class="board-frame">
+        <div class="board" id="board" role="grid" aria-label="Grille de 9 sur 9"></div>
+      </div>
+      <div class="legend">
+        <span><span class="pip human"></span> posé par toi</span>
+        <span><span class="pip ai"></span> posé par l'ordinateur</span>
+        <span><span class="pip center"></span> le 50 de départ</span>
+        <span>Plus c'est bleu, plus c'est petit · plus c'est orange, plus c'est grand</span>
+      </div>
+
+      <div class="hand-zone">
+        <div class="hand-head">
+          <h2>Ta main</h2>
+          <span class="cap" id="hand-cap"></span>
+        </div>
+        <div class="hand" id="hand" aria-label="Tes tuiles"></div>
+        <div class="actions" id="actions"></div>
+      </div>
+    </section>
+
+    <aside class="aside">
+      <div class="card">
+        <h3>Niveau de l'ordinateur</h3>
+        <div class="seg" id="difficulty" role="group" aria-label="Niveau de l'ordinateur">
+          <button type="button" data-level="facile" aria-pressed="false">Facile</button>
+          <button type="button" data-level="normal" aria-pressed="true">Normal</button>
+          <button type="button" data-level="malin" aria-pressed="false">Malin</button>
+        </div>
+        <div class="control-row">
+          <button type="button" class="btn" id="btn-new">↺ Nouvelle partie</button>
+          <button type="button" class="btn" id="btn-sound" aria-pressed="true">🔊 Son</button>
+        </div>
+      </div>
+
+      <div class="card rules">
+        <details open>
+          <summary>Comment jouer</summary>
+          <div class="order-diagram" aria-hidden="true">
+            <span class="box">plus<br>petit</span><span class="arrow">←</span>
+            <span class="box mid">50</span><span class="arrow">→</span>
+            <span class="box">plus<br>grand</span>
+          </div>
+          <ul>
+            <li>Chacun son tour, on pose <b>une seule tuile</b>. Elle doit toucher au moins une tuile déjà posée, à l'horizontale ou à la verticale (les diagonales ne comptent pas).</li>
+            <li>Les nombres <b>grandissent vers la droite et vers le bas</b>, et <b>diminuent vers la gauche et vers le haut</b>. Seules les cases qui touchent directement ta tuile doivent respecter l'ordre — pas toute la ligne.</li>
+            <li>Tu marques <b>1 point par case voisine touchée</b> (de 1 à 4 points par pose).</li>
+            <li>Main vide ? Tu repioches pour remplir tes emplacements. Une tuile grisée ne peut aller nulle part pour l'instant : elle reste en main, elle pourra peut-être se placer plus tard.</li>
+            <li>Si <b>aucune</b> de tes tuiles ne peut être posée, tu dois en défausser une : son emplacement se verrouille définitivement. Tu ne piocheras plus que 3 tuiles, puis 2, puis 1…</li>
+            <li>La partie s'arrête quand plus personne ne peut jouer. Si un joueur est bloqué pour de bon, l'autre continue seul.</li>
+          </ul>
+        </details>
+      </div>
+
+      <div class="card">
+        <h3>Historique</h3>
+        <ul class="log" id="log"></ul>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="over-title">
+  <div class="modal">
+    <div class="trophy" id="over-icon">🏆</div>
+    <h2 id="over-title">Partie terminée</h2>
+    <div class="final-score" id="over-score"></div>
+    <div id="over-text"></div>
+    <div class="stats" id="over-stats"></div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="btn-replay">↺ Rejouer</button>
+      <button type="button" class="btn" id="btn-view-board">Voir la grille</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var N = 9, CENTER = 4;
+  var DIRS = [[-1,0],[1,0],[0,-1],[0,1]]; // haut, bas, gauche, droite
+
+  var state = null;
+  var gameToken = 0;
+  var soundOn = true;
+  var audioCtx = null;
+
+  function $(id){ return document.getElementById(id); }
+  function hue(v){ return Math.round(212 - (v - 1) / 98 * 192); } // bleu (petit) -> orange (grand)
+  function shuffle(a){
+    for(var i = a.length - 1; i > 0; i--){
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function makePlayer(){
+    return {
+      score: 0, placed: 0, discards: 0, best: 0,
+      slots: [0,1,2,3].map(function(){ return { locked:false, value:null }; })
+    };
+  }
+
+  function newGame(){
+    gameToken++;
+    var pile = [];
+    for(var v = 1; v <= 99; v++){ if(v !== 50) pile.push(v); }
+    shuffle(pile);
+    var board = [];
+    for(var i = 0; i < N * N; i++) board.push(null);
+    board[CENTER * N + CENTER] = { value: 50, owner: "center" };
+
+    state = {
+      board: board,
+      pile: pile,
+      players: { human: makePlayer(), ai: makePlayer() },
+      turn: "human",
+      phase: "draw",            // draw | play | discard | ai | over
+      selected: null,           // index d'emplacement sélectionné (pose)
+      discardSelected: null,    // index d'emplacement à défausser
+      hintCell: null,
+      lastMove: null,           // {r,c,owner,points}
+      popCell: null,
+      drawnSlots: [],
+      hintsUsed: 0,
+      log: [],
+      over: false
+    };
+    // L'ordinateur pioche ses 4 tuiles (faces cachées).
+    drawInto(state.players.ai);
+    $("overlay").classList.remove("show");
+    addLog("center", "Nouvelle partie : le 50 est au centre, à toi de commencer.");
+    setMessage("human", "À toi de piocher tes 4 tuiles pour commencer.");
+    render();
+  }
+
+  /* ---------------- Règles ---------------- */
+
+  function capacity(p){ return p.slots.filter(function(s){ return !s.locked; }).length; }
+  function handTiles(p){
+    var out = [];
+    p.slots.forEach(function(s, i){ if(s.value !== null) out.push({ slot:i, value:s.value }); });
+    return out;
+  }
+  function handEmpty(p){ return handTiles(p).length === 0; }
+  function canAct(p){ return capacity(p) > 0 && (!handEmpty(p) || state.pile.length > 0); }
+
+  function drawInto(p){
+    var drawn = [];
+    p.slots.forEach(function(s, i){
+      if(!s.locked && s.value === null && state.pile.length > 0){
+        s.value = state.pile.pop();
+        drawn.push(i);
+      }
+    });
+    return drawn;
+  }
+
+  // Cases valides pour une valeur, sur le plateau donné.
+  // Règle : toucher >= 1 tuile ; gauche/haut plus petits, droite/bas plus grands.
+  function validCells(value, board){
+    board = board || state.board;
+    var out = [];
+    for(var r = 0; r < N; r++){
+      for(var c = 0; c < N; c++){
+        if(board[r * N + c]) continue;
+        var top    = r > 0     ? board[(r-1) * N + c] : null;
+        var bottom = r < N - 1 ? board[(r+1) * N + c] : null;
+        var left   = c > 0     ? board[r * N + c - 1] : null;
+        var right  = c < N - 1 ? board[r * N + c + 1] : null;
+        var neighbours = [top, bottom, left, right].filter(Boolean).length;
+        if(neighbours === 0) continue;
+        if(top    && !(top.value < value))    continue;
+        if(bottom && !(value < bottom.value)) continue;
+        if(left   && !(left.value < value))   continue;
+        if(right  && !(value < right.value))  continue;
+        var low = Math.max(top ? top.value : 0, left ? left.value : 0);
+        var high = Math.min(bottom ? bottom.value : 100, right ? right.value : 100);
+        out.push({ r:r, c:c, points:neighbours, low:low, high:high });
+      }
+    }
+    return out;
+  }
+
+  // Pour chaque tuile en main : ses cases valides. Map slot -> [cellules]
+  function playableMap(p){
+    var map = {};
+    handTiles(p).forEach(function(t){ map[t.slot] = validCells(t.value); });
+    return map;
+  }
+  function anyPlayable(map){
+    return Object.keys(map).some(function(k){ return map[k].length > 0; });
+  }
+
+  /* ---------------- Déroulement ---------------- */
+
+  function setMessage(who, html){
+    $("turn-dot").className = "turn-dot " + who;
+    $("message-text").innerHTML = html;
+  }
+  function addLog(owner, text){
+    state.log.unshift({ owner: owner, text: text });
+    if(state.log.length > 30) state.log.pop();
+  }
+
+  function startTurn(player){
+    if(state.over) return;
+    state.turn = player;
+    state.selected = null;
+    state.discardSelected = null;
+    state.hintCell = null;
+    var p = state.players[player];
+
+    if(handEmpty(p)){
+      if(player === "human"){
+        state.phase = "draw";
+        var n = Math.min(capacity(p), state.pile.length);
+        setMessage("human", "Ta main est vide : pioche <b>" + n + " tuile" + (n > 1 ? "s" : "") + "</b> pour remplir tes emplacements.");
+        render();
+      } else {
+        state.phase = "ai";
+        setMessage("ai", "L'ordinateur pioche…");
+        render();
+        schedule(function(){
+          var drawn = drawInto(p);
+          addLog("ai", "L'ordinateur pioche " + drawn.length + " tuile" + (drawn.length > 1 ? "s" : "") + ".");
+          playAiTurn();
+        }, 750);
+      }
+      return;
+    }
+    beginPlayPhase(player);
+  }
+
+  // La main n'est pas vide : pose possible, ou défausse forcée.
+  function beginPlayPhase(player){
+    var p = state.players[player];
+    var map = playableMap(p);
+    if(!anyPlayable(map)){
+      if(player === "human"){
+        state.phase = "discard";
+        setMessage("human", "Aucune de tes tuiles ne peut être posée. <b>Choisis-en une à défausser</b> : son emplacement sera verrouillé pour le reste de la partie.");
+        render();
+      } else {
+        state.phase = "ai";
+        setMessage("ai", "L'ordinateur est bloqué, il doit défausser une tuile…");
+        render();
+        schedule(function(){ aiDiscard(); }, 900);
+      }
+      return;
+    }
+    if(player === "human"){
+      state.phase = "play";
+      // Pré-sélectionne la première tuile jouable.
+      var tiles = handTiles(p);
+      for(var i = 0; i < tiles.length; i++){
+        if(map[tiles[i].slot].length > 0){ state.selected = tiles[i].slot; break; }
+      }
+      var solo = !canAct(state.players.ai);
+      setMessage("human", solo
+        ? "L'ordinateur ne peut plus jouer : <b>tu continues seul</b>. Choisis une tuile, puis une case en surbrillance."
+        : "À toi de jouer : choisis une tuile, puis une case en surbrillance. <small>Le badge indique les points gagnés.</small>");
+      render();
+    } else {
+      state.phase = "ai";
+      setMessage("ai", "L'ordinateur réfléchit…");
+      render();
+      schedule(function(){ playAiTurn(); }, 800);
+    }
+  }
+
+  function schedule(fn, delay){
+    var token = gameToken;
+    setTimeout(function(){ if(token === gameToken && !state.over) fn(); }, delay);
+  }
+
+  function advanceTurn(){
+    if(state.over) return;
+    var current = state.turn;
+    var other = current === "human" ? "ai" : "human";
+    var boardFull = state.board.every(Boolean);
+    if(boardFull || (!canAct(state.players.human) && !canAct(state.players.ai))){
+      gameOver(boardFull);
+      return;
+    }
+    if(canAct(state.players[other])){
+      startTurn(other);
+    } else {
+      // L'autre ne peut plus jouer : le joueur courant continue seul.
+      startTurn(current);
+    }
+  }
+
+  function placeTile(player, slotIdx, r, c){
+    var p = state.players[player];
+    var value = p.slots[slotIdx].value;
+    var cells = validCells(value);
+    var cell = cells.filter(function(x){ return x.r === r && x.c === c; })[0];
+    if(!cell) return false;
+    state.board[r * N + c] = { value: value, owner: player };
+    p.slots[slotIdx].value = null;
+    p.score += cell.points;
+    p.placed++;
+    if(cell.points > p.best) p.best = cell.points;
+    state.lastMove = { r:r, c:c, owner:player, points:cell.points, value:value };
+    state.popCell = r * N + c;
+    state.selected = null;
+    state.hintCell = null;
+    addLog(player, (player === "human" ? "Toi" : "Ordinateur") + " : " + value + " posé (+" + cell.points + " pt" + (cell.points > 1 ? "s" : "") + ").");
+    playSound("place", cell.points);
+    render();
+    floatPoints(r, c, cell.points);
+    return true;
+  }
+
+  function discardTile(player, slotIdx){
+    var p = state.players[player];
+    var value = p.slots[slotIdx].value;
+    p.slots[slotIdx].value = null;
+    p.slots[slotIdx].locked = true;
+    p.discards++;
+    state.discardSelected = null;
+    var cap = capacity(p);
+    addLog(player, (player === "human" ? "Toi" : "Ordinateur") + " : " + value + " défaussé, emplacement verrouillé. Plus que " + cap + " tuile" + (cap > 1 ? "s" : "") + " par pioche.");
+    playSound("discard");
+    render();
+  }
+
+  /* ---------------- Ordinateur ---------------- */
+
+  var difficulty = "normal";
+
+  function evaluateMove(p, tile, cell, level){
+    // Simule la pose pour mesurer la mobilité restante et les cadeaux à l'adversaire.
+    var sim = state.board.slice();
+    sim[cell.r * N + cell.c] = { value: tile.value, owner: "ai" };
+    var mobility = 0, nextBest = 0;
+    handTiles(p).forEach(function(t){
+      if(t.slot === tile.slot) return;
+      var cells = validCells(t.value, sim);
+      mobility += Math.min(cells.length, 6);
+      cells.forEach(function(x){ if(x.points > nextBest) nextBest = x.points; });
+    });
+    // Cases "juteuses" (3-4 voisines) laissées à l'adversaire.
+    var juicy = 0;
+    for(var r = 0; r < N; r++) for(var c = 0; c < N; c++){
+      if(sim[r * N + c]) continue;
+      var nb = 0;
+      DIRS.forEach(function(d){
+        var rr = r + d[0], cc = c + d[1];
+        if(rr >= 0 && rr < N && cc >= 0 && cc < N && sim[rr * N + cc]) nb++;
+      });
+      if(nb >= 3) juicy++;
+    }
+    var tightness = 100 - (cell.high - cell.low); // poser dans un intervalle étroit = bon usage
+    if(level === "malin"){
+      return cell.points * 14 + mobility * 1.1 + nextBest * 4 + tightness * 0.08 - juicy * 7 + Math.random() * 2;
+    }
+    return cell.points * 12 + mobility * 0.6 + tightness * 0.04 - juicy * 3 + Math.random() * 5;
+  }
+
+  function bestMoveFor(p, level){
+    var moves = [];
+    handTiles(p).forEach(function(t){
+      validCells(t.value).forEach(function(cell){
+        moves.push({ slot: t.slot, value: t.value, cell: cell, score: evaluateMove(p, t, cell, level) });
+      });
+    });
+    if(moves.length === 0) return null;
+    if(level === "facile" && Math.random() < 0.55){
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+    moves.sort(function(a, b){ return b.score - a.score; });
+    return moves[0];
+  }
+
+  function playAiTurn(){
+    var p = state.players.ai;
+    var map = playableMap(p);
+    if(!anyPlayable(map)){
+      setMessage("ai", "L'ordinateur est bloqué, il doit défausser une tuile…");
+      render();
+      schedule(function(){ aiDiscard(); }, 900);
+      return;
+    }
+    var move = bestMoveFor(p, difficulty);
+    if(!move){ aiDiscard(); return; }
+    placeTile("ai", move.slot, move.cell.r, move.cell.c);
+    setMessage("ai", "L'ordinateur pose le <b>" + move.value + "</b> (+" + move.cell.points + " pt" + (move.cell.points > 1 ? "s" : "") + ").");
+    schedule(function(){ advanceTurn(); }, 950);
+  }
+
+  function aiDiscard(){
+    var p = state.players.ai;
+    var tiles = handTiles(p);
+    // Défausse la tuile au plus faible potentiel : peu de cases "presque" valides.
+    var worst = null, worstPotential = Infinity;
+    tiles.forEach(function(t){
+      var potential = 0;
+      for(var r = 0; r < N; r++) for(var c = 0; c < N; c++){
+        if(state.board[r * N + c]) continue;
+        var top = r > 0 ? state.board[(r-1)*N+c] : null;
+        var bottom = r < N-1 ? state.board[(r+1)*N+c] : null;
+        var left = c > 0 ? state.board[r*N+c-1] : null;
+        var right = c < N-1 ? state.board[r*N+c+1] : null;
+        if(!top && !bottom && !left && !right) continue;
+        var violations = 0;
+        if(top && !(top.value < t.value)) violations++;
+        if(bottom && !(t.value < bottom.value)) violations++;
+        if(left && !(left.value < t.value)) violations++;
+        if(right && !(t.value < right.value)) violations++;
+        if(violations === 1) potential++;
+      }
+      potential += Math.random();
+      if(potential < worstPotential){ worstPotential = potential; worst = t; }
+    });
+    if(!worst){ advanceTurn(); return; }
+    var value = worst.value;
+    discardTile("ai", worst.slot);
+    var cap = capacity(p);
+    setMessage("ai", "L'ordinateur défausse le <b>" + value + "</b> : un emplacement se verrouille" +
+      (cap > 0 ? " (plus que " + cap + " tuile" + (cap > 1 ? "s" : "") + " par pioche)." : " — il ne peut plus jouer !"));
+    render();
+    schedule(function(){ advanceTurn(); }, 1100);
+  }
+
+  /* ---------------- Fin de partie ---------------- */
+
+  function gameOver(boardFull){
+    state.over = true;
+    state.phase = "over";
+    var h = state.players.human, a = state.players.ai;
+    var title, icon, text;
+    if(h.score > a.score){
+      title = "Tu gagnes !"; icon = "🏆";
+      text = "Bravo, tu as mieux exploité la grille que l'ordinateur.";
+    } else if(a.score > h.score){
+      title = "L'ordinateur gagne"; icon = "🤖";
+      text = "Il a su se glisser dans les coins rentables. Revanche ?";
+    } else {
+      title = "Égalité !"; icon = "🤝";
+      text = "Impossible de vous départager sur cette partie.";
+    }
+    if(boardFull) text += " La grille est entièrement remplie, chapeau.";
+    setMessage("center", "<b>Partie terminée</b> — " + title);
+    $("over-icon").textContent = icon;
+    $("over-title").textContent = title;
+    $("over-score").innerHTML = '<span class="h">' + h.score + '</span> — <span class="a">' + a.score + '</span>';
+    $("over-text").textContent = text;
+    $("over-stats").innerHTML =
+      "<div><b>" + h.placed + " / " + a.placed + "</b>tuiles posées (toi / ordi)</div>" +
+      "<div><b>" + h.discards + " / " + a.discards + "</b>tuiles défaussées (toi / ordi)</div>" +
+      "<div><b>+" + h.best + " pts</b>ton meilleur coup</div>" +
+      "<div><b>" + state.hintsUsed + "</b>indice" + (state.hintsUsed > 1 ? "s" : "") + " utilisé" + (state.hintsUsed > 1 ? "s" : "") + "</div>";
+    render();
+    playSound(h.score >= a.score ? "win" : "lose");
+    setTimeout(function(){ $("overlay").classList.add("show"); }, 650);
+  }
+
+  /* ---------------- Sons ---------------- */
+
+  function playSound(kind, points){
+    if(!soundOn) return;
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if(audioCtx.state === "suspended") audioCtx.resume();
+      var t = audioCtx.currentTime;
+      function tone(freq, start, dur, type, gain){
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type || "sine"; o.frequency.value = freq;
+        g.gain.setValueAtTime(gain || 0.12, t + start);
+        g.gain.exponentialRampToValueAtTime(0.001, t + start + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t + start); o.stop(t + start + dur);
+      }
+      if(kind === "place"){
+        tone(320 + (points || 1) * 90, 0, 0.16, "triangle", 0.16);
+        tone(640 + (points || 1) * 120, 0.05, 0.14, "sine", 0.08);
+      } else if(kind === "draw"){
+        tone(520, 0, 0.09, "sine", 0.07); tone(700, 0.07, 0.09, "sine", 0.07); tone(880, 0.14, 0.11, "sine", 0.07);
+      } else if(kind === "discard"){
+        tone(220, 0, 0.22, "sawtooth", 0.05); tone(160, 0.1, 0.26, "sawtooth", 0.05);
+      } else if(kind === "select"){
+        tone(660, 0, 0.06, "sine", 0.05);
+      } else if(kind === "error"){
+        tone(180, 0, 0.14, "square", 0.045);
+      } else if(kind === "win"){
+        [523, 659, 784, 1046].forEach(function(f, i){ tone(f, i * 0.13, 0.28, "triangle", 0.13); });
+      } else if(kind === "lose"){
+        [392, 330, 262].forEach(function(f, i){ tone(f, i * 0.16, 0.3, "triangle", 0.11); });
+      }
+    }catch(e){ /* son optionnel */ }
+  }
+
+  /* ---------------- Rendu ---------------- */
+
+  function floatPoints(r, c, points){
+    var cellEl = $("board").children[r * N + c];
+    if(!cellEl) return;
+    var s = document.createElement("span");
+    s.className = "float-pts";
+    s.textContent = "+" + points;
+    cellEl.appendChild(s);
+    setTimeout(function(){ if(s.parentNode) s.parentNode.removeChild(s); }, 1050);
+  }
+
+  function render(){
+    var h = state.players.human, a = state.players.ai;
+    $("score-human").textContent = h.score;
+    $("score-ai").textContent = a.score;
+    $("pile-num").textContent = state.pile.length;
+    $("human-sub").textContent = capacity(h) + " emplacement" + (capacity(h) > 1 ? "s" : "") + " · " + h.placed + " posée" + (h.placed > 1 ? "s" : "");
+    $("ai-sub").textContent = capacity(a) + " emplacement" + (capacity(a) > 1 ? "s" : "") + " · " + a.placed + " posée" + (a.placed > 1 ? "s" : "");
+    $("card-human").className = "player-card" + (state.turn === "human" && !state.over ? " active-human" : "");
+    $("card-ai").className = "player-card" + (state.turn === "ai" && !state.over ? " active-ai" : "");
+
+    renderMini($("human-mini"), h, true);
+    renderMini($("ai-mini"), a, false);
+    renderBoard();
+    renderHand();
+    renderActions();
+    renderLog();
+    state.popCell = null;
+    state.drawnSlots = [];
+  }
+
+  function renderMini(el, p, faceUp){
+    el.innerHTML = p.slots.map(function(s){
+      if(s.locked) return '<span class="mini-slot locked" title="Emplacement verrouillé">🔒</span>';
+      if(s.value !== null){
+        return faceUp
+          ? '<span class="mini-slot" style="background:hsl(' + hue(s.value) + ' 78% var(--tile-bg-l));color:hsl(' + hue(s.value) + ' 72% var(--tile-ink-l))">' + s.value + "</span>"
+          : '<span class="mini-slot back" title="Tuile cachée">?</span>';
+      }
+      return '<span class="mini-slot">·</span>';
+    }).join("");
+  }
+
+  function renderBoard(){
+    var valid = {};
+    if(state.phase === "play" && state.selected !== null){
+      var v = state.players.human.slots[state.selected].value;
+      if(v !== null) validCells(v).forEach(function(cell){ valid[cell.r * N + cell.c] = cell; });
+    }
+    var html = "";
+    for(var r = 0; r < N; r++){
+      for(var c = 0; c < N; c++){
+        var idx = r * N + c;
+        var t = state.board[idx];
+        var alt = (r + c) % 2 ? " alt" : "";
+        if(t){
+          var isLast = state.lastMove && state.lastMove.r === r && state.lastMove.c === c;
+          html += '<button type="button" class="cell tile' + (t.owner === "center" ? " center" : "") +
+            (isLast ? " last" : "") + (state.popCell === idx ? " pop" : "") +
+            '" data-r="' + r + '" data-c="' + c + '" style="--h:' + hue(t.value) +
+            '" aria-label="' + t.value + (t.owner === "center" ? ", tuile de départ" : t.owner === "human" ? ", posé par toi" : ", posé par l\'ordinateur") + '">' +
+            '<span class="pip ' + t.owner + '"></span>' + t.value + "</button>";
+        } else if(valid[idx]){
+          var isHint = state.hintCell && state.hintCell.r === r && state.hintCell.c === c;
+          html += '<button type="button" class="cell valid' + alt + (isHint ? " hint" : "") +
+            '" data-r="' + r + '" data-c="' + c +
+            '" aria-label="Case libre, poser ici rapporte ' + valid[idx].points + ' point' + (valid[idx].points > 1 ? "s" : "") + '">' +
+            '<span class="pts">+' + valid[idx].points + "</span></button>";
+        } else {
+          html += '<button type="button" class="cell empty' + alt +
+            '" data-r="' + r + '" data-c="' + c + '" aria-label="Case libre" tabindex="-1"></button>';
+        }
+      }
+    }
+    $("board").innerHTML = html;
+  }
+
+  function renderHand(){
+    var p = state.players.human;
+    var map = playableMap(p);
+    var cap = capacity(p);
+    $("hand-cap").textContent = cap === 0
+      ? "Tous tes emplacements sont verrouillés."
+      : cap + " emplacement" + (cap > 1 ? "s" : "") + " actif" + (cap > 1 ? "s" : "") + " sur 4 — tu repiocheras " + cap + " tuile" + (cap > 1 ? "s" : "") + " quand ta main sera vide.";
+    $("hand").innerHTML = p.slots.map(function(s, i){
+      if(s.locked){
+        return '<button type="button" class="slot locked-slot" disabled aria-label="Emplacement verrouillé définitivement">' +
+          '<span class="lock">🔒</span><span class="lock-label">verrouillé</span></button>';
+      }
+      if(s.value === null){
+        return '<button type="button" class="slot empty-slot" disabled aria-label="Emplacement vide">vide</button>';
+      }
+      var cells = map[i] || [];
+      var playable = cells.length > 0;
+      var classes = "slot tile-slot";
+      var where, label;
+      if(state.phase === "discard"){
+        classes += " discardable" + (state.discardSelected === i ? " selected-discard" : "");
+        where = "à défausser ?";
+        label = "Tuile " + s.value + ", cliquer pour la choisir comme défausse";
+      } else if(!playable && state.phase === "play"){
+        classes += " unplayable";
+        where = "bloquée 🔒";
+        label = "Tuile " + s.value + ", impossible à poser pour l'instant";
+      } else {
+        where = playable ? cells.length + " case" + (cells.length > 1 ? "s" : "") + " possible" + (cells.length > 1 ? "s" : "") : "";
+        label = "Tuile " + s.value + (playable ? ", " + cells.length + " placements possibles" : "");
+      }
+      if(state.selected === i && state.phase === "play") classes += " selected";
+      if(state.drawnSlots.indexOf(i) !== -1) classes += " drawn";
+      var delay = state.drawnSlots.indexOf(i) !== -1 ? ' style="--h:' + hue(s.value) + ';animation-delay:' + (state.drawnSlots.indexOf(i) * 0.13) + 's"' : ' style="--h:' + hue(s.value) + '"';
+      return '<button type="button" class="' + classes + '" data-slot="' + i + '"' + delay +
+        ' aria-label="' + label + '" aria-pressed="' + (state.selected === i || state.discardSelected === i) + '">' +
+        (!playable && state.phase === "play" ? '<span class="badge-lock">🔒</span>' : "") +
+        '<span class="num">' + s.value + '</span><span class="where">' + where + "</span></button>";
+    }).join("");
+  }
+
+  function renderActions(){
+    var el = $("actions");
+    var h = state.players.human;
+    if(state.phase === "draw" && state.turn === "human" && !state.over){
+      var n = Math.min(capacity(h), state.pile.length);
+      el.innerHTML = '<button type="button" class="btn primary pulse" id="btn-draw">🂠 Piocher ' + n + " tuile" + (n > 1 ? "s" : "") + "</button>";
+      $("btn-draw").addEventListener("click", humanDraw);
+    } else if(state.phase === "discard"){
+      var sel = state.discardSelected;
+      var val = sel !== null ? h.slots[sel].value : null;
+      el.innerHTML = '<button type="button" class="btn danger" id="btn-discard" ' + (sel === null ? "disabled" : "") + ">" +
+        (sel === null ? "Choisis une tuile à défausser" : "Défausser le " + val + " et verrouiller l'emplacement") + "</button>";
+      if(sel !== null) $("btn-discard").addEventListener("click", humanDiscard);
+    } else if(state.phase === "play"){
+      el.innerHTML = '<button type="button" class="btn" id="btn-hint">💡 Indice</button>';
+      $("btn-hint").addEventListener("click", showHint);
+    } else {
+      el.innerHTML = "";
+    }
+  }
+
+  function renderLog(){
+    var el = $("log");
+    if(state.log.length === 0){
+      el.innerHTML = '<li class="empty-log">Rien pour l\'instant.</li>';
+      return;
+    }
+    el.innerHTML = state.log.map(function(e){
+      return '<li><span class="pip ' + e.owner + '"></span><span>' + e.text + "</span></li>";
+    }).join("");
+  }
+
+  /* ---------------- Actions du joueur ---------------- */
+
+  function humanDraw(){
+    if(state.phase !== "draw") return;
+    var drawn = drawInto(state.players.human);
+    state.drawnSlots = drawn;
+    playSound("draw");
+    addLog("human", "Tu pioches " + drawn.length + " tuile" + (drawn.length > 1 ? "s" : "") + " : " +
+      drawn.map(function(i){ return state.players.human.slots[i].value; }).join(", ") + ".");
+    beginPlayPhase("human");
+    // beginPlayPhase a rendu ; on ré-applique l'animation de pioche
+    state.drawnSlots = drawn;
+    render();
+  }
+
+  function humanDiscard(){
+    if(state.phase !== "discard" || state.discardSelected === null) return;
+    var value = state.players.human.slots[state.discardSelected].value;
+    discardTile("human", state.discardSelected);
+    var cap = capacity(state.players.human);
+    setMessage("human", "Tu défausses le <b>" + value + "</b>." +
+      (cap > 0 ? " Il te reste " + cap + " emplacement" + (cap > 1 ? "s" : "") + "." : " Tu ne peux plus jouer, l'ordinateur continue seul."));
+    state.phase = "ai";
+    render();
+    schedule(function(){ advanceTurn(); }, 800);
+  }
+
+  function showHint(){
+    if(state.phase !== "play") return;
+    var move = bestMoveFor(state.players.human, "malin");
+    if(!move) return;
+    state.hintsUsed++;
+    state.selected = move.slot;
+    state.hintCell = { r: move.cell.r, c: move.cell.c };
+    setMessage("human", "Indice : pose le <b>" + move.value + "</b> sur la case entourée en doré (+" + move.cell.points + " pt" + (move.cell.points > 1 ? "s" : "") + "). À toi de confirmer !");
+    playSound("select");
+    render();
+  }
+
+  function explainInvalid(value, r, c){
+    var top = r > 0 ? state.board[(r-1)*N+c] : null;
+    var bottom = r < N-1 ? state.board[(r+1)*N+c] : null;
+    var left = c > 0 ? state.board[r*N+c-1] : null;
+    var right = c < N-1 ? state.board[r*N+c+1] : null;
+    if(!top && !bottom && !left && !right){
+      return "Le " + value + " doit toucher au moins une tuile déjà posée (à l'horizontale ou à la verticale).";
+    }
+    var reasons = [];
+    if(left && !(left.value < value)) reasons.push("à gauche, " + left.value + " n'est pas plus petit que " + value);
+    if(right && !(value < right.value)) reasons.push("à droite, " + right.value + " n'est pas plus grand que " + value);
+    if(top && !(top.value < value)) reasons.push("au-dessus, " + top.value + " n'est pas plus petit que " + value);
+    if(bottom && !(value < bottom.value)) reasons.push("en dessous, " + bottom.value + " n'est pas plus grand que " + value);
+    return "Impossible ici pour le " + value + " : " + reasons.join(" ; ") + ".";
+  }
+
+  $("board").addEventListener("click", function(ev){
+    var btn = ev.target.closest(".cell");
+    if(!btn || state.over) return;
+    var r = +btn.getAttribute("data-r"), c = +btn.getAttribute("data-c");
+    if(state.phase !== "play" || state.turn !== "human") return;
+    if(state.board[r * N + c]){
+      var t = state.board[r * N + c];
+      setMessage("human", "Cette case est déjà occupée par le <b>" + t.value + "</b>. Choisis une case en surbrillance verte.");
+      playSound("error");
+      return;
+    }
+    if(state.selected === null){
+      setMessage("human", "Choisis d'abord une tuile dans ta main.");
+      return;
+    }
+    var value = state.players.human.slots[state.selected].value;
+    var ok = validCells(value).some(function(x){ return x.r === r && x.c === c; });
+    if(!ok){
+      setMessage("human", explainInvalid(value, r, c));
+      playSound("error");
+      btn.classList.remove("shake"); void btn.offsetWidth; btn.classList.add("shake");
+      return;
+    }
+    var slot = state.selected;
+    state.phase = "ai"; // verrouille pendant la transition
+    placeTile("human", slot, r, c);
+    var pts = state.lastMove.points;
+    setMessage("human", "Tu poses le <b>" + value + "</b> (+" + pts + " pt" + (pts > 1 ? "s" : "") + "). " +
+      (canAct(state.players.ai) ? "À l'ordinateur…" : ""));
+    schedule(function(){ advanceTurn(); }, 750);
+  });
+
+  $("hand").addEventListener("click", function(ev){
+    var btn = ev.target.closest("[data-slot]");
+    if(!btn || state.over) return;
+    var slot = +btn.getAttribute("data-slot");
+    var p = state.players.human;
+    var value = p.slots[slot].value;
+    if(value === null) return;
+    if(state.phase === "discard"){
+      state.discardSelected = slot;
+      playSound("select");
+      setMessage("human", "Défausser le <b>" + value + "</b> ? Son emplacement sera verrouillé définitivement. Confirme avec le bouton rouge, ou choisis une autre tuile.");
+      render();
+      return;
+    }
+    if(state.phase !== "play") return;
+    var cells = validCells(value);
+    if(cells.length === 0){
+      setMessage("human", "Le <b>" + value + "</b> est bloqué 🔒 : aucune case ne respecte l'ordre pour l'instant. Il reste dans ta main — une pose de l'ordinateur peut lui ouvrir une place. Joue une autre tuile.");
+      playSound("error");
+      btn.classList.remove("shake"); void btn.offsetWidth; btn.classList.add("shake");
+      return;
+    }
+    state.selected = slot;
+    state.hintCell = null;
+    playSound("select");
+    setMessage("human", "Tuile <b>" + value + "</b> sélectionnée : " + cells.length + " case" + (cells.length > 1 ? "s" : "") + " possible" + (cells.length > 1 ? "s" : "") + ", clique une case verte.");
+    render();
+  });
+
+  /* ---------------- Contrôles ---------------- */
+
+  $("difficulty").addEventListener("click", function(ev){
+    var btn = ev.target.closest("[data-level]");
+    if(!btn) return;
+    difficulty = btn.getAttribute("data-level");
+    Array.prototype.forEach.call($("difficulty").children, function(b){
+      b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+    });
+    playSound("select");
+  });
+
+  $("btn-new").addEventListener("click", function(){ newGame(); });
+  $("btn-replay").addEventListener("click", function(){ newGame(); });
+  $("btn-view-board").addEventListener("click", function(){ $("overlay").classList.remove("show"); });
+  $("btn-sound").addEventListener("click", function(){
+    soundOn = !soundOn;
+    this.textContent = soundOn ? "🔊 Son" : "🔇 Son";
+    this.setAttribute("aria-pressed", soundOn ? "true" : "false");
+    if(soundOn) playSound("select");
+  });
+
+  newGame();
+})();
+</script>
+</body>
+</html>
